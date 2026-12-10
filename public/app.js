@@ -23,10 +23,7 @@ async function boot() {
     if (!S?.contacts) S = seed();
     META = { mode: 'demo', simulator: true, local: true };
   }
-  const b = $('#banner');
-  b.hidden = META.mode === 'live';
-  b.textContent = META.local ? 'Demo running in your browser: messages are simulated and data stays on this device. Use "Customer says" in a chat to test automations.'
-    : 'Demo mode: no WhatsApp credentials yet, so messages are simulated. Use "Customer says" in a chat to test automations.';
+  $('#modeNote').textContent = META.mode === 'live' ? 'Connected to WhatsApp' : META.local ? 'Demo in your browser. Messages are simulated and stay on this device.' : 'Demo mode. Messages are simulated until WhatsApp is connected.';
   route();
 }
 let refreshing = null;
@@ -60,8 +57,7 @@ async function run(fn, ok) { try { const r = await fn(); if (ok) toast(typeof ok
 
 // ---------- helpers ----------
 const toast = (m, err) => { const t = $('#toast'); t.textContent = m; t.className = 'on' + (err ? ' err' : ''); clearTimeout(toast.h); toast.h = setTimeout(() => t.className = '', err ? 4500 : 2600); };
-const COLORS = ['#e2560c', '#0f7a52', '#2f5bd3', '#a1458f', '#b07d00', '#1d8a99', '#c0392b', '#5b6b2e'];
-const avatar = (c, cls = '') => { let h = 0; for (const ch of c.name) h = (h * 31 + ch.charCodeAt(0)) >>> 0; const ini = c.name.replace(/^\+/, '').split(/\s+/).map(w => w[0]).join('').slice(0, 2).toUpperCase(); return `<span class="av ${cls}" style="background:${COLORS[h % COLORS.length]}" aria-hidden="true">${esc(ini)}</span>`; };
+const avatar = () => '';
 const sameDay = (a, b) => new Date(a).toDateString() === new Date(b).toDateString();
 const hm = t => new Date(t).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
 const when = t => { const d = Date.now() - t; return sameDay(t, Date.now()) ? hm(t) : d < 6 * 864e5 ? new Date(t).toLocaleDateString([], { weekday: 'short' }) : new Date(t).toLocaleDateString([], { day: 'numeric', month: 'short' }); };
@@ -76,7 +72,7 @@ const allTags = () => [...new Set(S.contacts.flatMap(c => c.tags))].sort();
 let dlgSubmit = null;
 function openDialog(title, body, okLabel, onSubmit, danger) {
   $('#dlgT').textContent = title; $('#dlgB').innerHTML = body; $('#dlgErr').textContent = '';
-  const ok = $('#dlgOk'); ok.textContent = okLabel; ok.className = 'btn pri' + (danger ? ' danger' : ''); ok.style.background = danger ? 'var(--bad)' : ''; ok.style.borderColor = danger ? 'var(--bad)' : '';
+  const ok = $('#dlgOk'); ok.textContent = okLabel; ok.className = 'btn pri' + (danger ? ' danger' : '');
   dlgSubmit = onSubmit; $('#dlg').showModal();
   $('#dlgB').querySelector('input,textarea,select')?.focus();
 }
@@ -98,7 +94,7 @@ const Inbox = {
     const q = ui.q.toLowerCase();
     const list = conversations(S).filter(c => (ui.filter === 'all' || (ui.filter === 'unread' ? c.unread > 0 : c.status === ui.filter)) &&
       (!q || (c.name + ' ' + c.phone + ' ' + c.last.body).toLowerCase().includes(q)));
-    $('#convs').innerHTML = list.map(c => `<button class="conv ${c.unread ? 'unread' : ''}" type="button" data-conv="${c.id}" aria-current="${c.id === ui.sel}">${avatar(c)}<b>${esc(c.name)}</b><span class="t">${when(c.last.at)}</span><span class="p">${c.last.dir === 'out' ? 'You: ' : ''}${esc(c.last.body)}</span>${c.unread ? `<span class="dot" style="grid-column:3;justify-self:end">${c.unread}</span>` : ''}</button>`).join('')
+    $('#convs').innerHTML = list.map(c => `<button class="conv ${c.unread ? 'unread' : ''}" type="button" data-conv="${c.id}" aria-current="${c.id === ui.sel}">${avatar(c)}<b>${esc(c.name)}</b><span class="t">${when(c.last.at)}</span><span class="p">${c.last.dir === 'out' ? 'You: ' : ''}${esc(c.last.body)}</span>${c.unread ? `<span class="dot">${c.unread}</span>` : ''}</button>`).join('')
       || `<div class="empty">${ui.q ? 'No conversations match your search.' : ui.filter === 'unread' ? 'You are all caught up.' : 'No conversations here yet.'}</div>`;
     this.thread();
     if (!typing($('#side'))) this.side();
@@ -107,19 +103,19 @@ const Inbox = {
     const c = contactById(S, ui.sel);
     $('#inbox').classList.toggle('open', !!c);
     $('#compose').hidden = !c; $('#sim').hidden = !c || !META.simulator;
-    if (!c) { $('#thHead').innerHTML = ''; $('#msgs').innerHTML = `<div class="empty" style="margin:auto">Pick a conversation to start replying.</div>`; return; }
+    if (!c) { $('#thHead').innerHTML = ''; $('#msgs').innerHTML = `<div class="empty">Pick a conversation to start replying.</div>`; return; }
     const open = windowOpen(S, c.id), li = lastInbound(S, c.id);
     const left = li ? Math.max(0, WINDOW_MS - (Date.now() - li)) : 0;
     $('#thHead').innerHTML = `<button class="btn sm back" type="button" data-back aria-label="Back to conversations">‹ Back</button>${avatar(c)}<div class="who"><b>${esc(c.name)}</b><small class="num">${fmtPhone(c.phone)}</small></div>
-      <span class="win ${open ? 'open' : ''}" title="WhatsApp lets you send free-form replies for 24 hours after the customer's last message">${open ? `Reply window: ${left > 36e5 ? Math.floor(left / 36e5) + 'h' : Math.ceil(left / 6e4) + 'm'} left` : 'Template only'}</span>
-      <button class="btn sm" type="button" data-sidebtn>Details</button><button class="btn sm" type="button" data-status="${c.status === 'open' ? 'closed' : 'open'}">${c.status === 'open' ? 'Close chat' : 'Reopen'}</button>`;
+      <span class="win ${open ? 'open' : ''}" title="WhatsApp lets you send free-form replies for 24 hours after the customer's last message">${open ? `${left > 36e5 ? Math.floor(left / 36e5) + 'h' : Math.ceil(left / 6e4) + 'm'} left to reply` : 'Template only'}</span>
+      <button class="btn sm ghost" type="button" data-sidebtn>Details</button><button class="btn sm" type="button" data-status="${c.status === 'open' ? 'closed' : 'open'}">${c.status === 'open' ? 'Close chat' : 'Reopen'}</button>`;
     const box = $('#msgs'), atBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 80 || box.dataset.c !== c.id;
     const ms = S.messages.filter(m => m.contactId === c.id).sort((a, b) => a.at - b.at);
     let prev = 0;
     box.innerHTML = ms.map(m => { const day = !sameDay(prev, m.at) ? `<div class="day">${dayLabel(m.at)}</div>` : ''; prev = m.at;
-      const lbl = m.auto ? `<span class="lbl">Automation · ${esc(m.auto)}</span>` : m.broadcastId ? `<span class="lbl">Broadcast · ${esc(m.template)}</span>` : m.type === 'template' ? `<span class="lbl">Template · ${esc(m.template)}</span>` : '';
-      return day + `<div class="bub ${m.dir}">${lbl}${esc(m.body)}<div class="meta"><span>${hm(m.at)}</span>${m.dir === 'out' ? `<span class="${m.status}" title="${esc(m.error || '')}">${STATUS[m.status]}${m.error ? ': ' + esc(m.error) : ''}</span>` : ''}</div></div>`; }).join('')
-      || `<div class="empty" style="margin:auto">No messages with ${esc(c.name)} yet. Start with a template.</div>`;
+      const lbl = m.auto ? `Automation · ${esc(m.auto)}` : m.broadcastId ? `Broadcast · ${esc(m.template)}` : m.type === 'template' ? `Template · ${esc(m.template)}` : '';
+      return day + `<div class="bub ${m.dir}">${esc(m.body)}<div class="meta" data-who="${esc(c.name.split(' ')[0])}"><span class="num">${hm(m.at)}</span>${lbl ? `<span>${lbl}</span>` : ''}${m.dir === 'out' ? `<span class="${m.status}" title="${esc(m.error || '')}">${STATUS[m.status]}${m.error ? ': ' + esc(m.error) : ''}</span>` : ''}</div></div>`; }).join('')
+      || `<div class="empty">No messages with ${esc(c.name)} yet. Start with a template.</div>`;
     if (atBottom) box.scrollTop = box.scrollHeight;
     box.dataset.c = c.id;
     $('#msgIn').disabled = !open; $('#sendBtn').disabled = !open;
@@ -131,14 +127,14 @@ const Inbox = {
   side() {
     const c = contactById(S, ui.sel), el = $('#side');
     if (!c) { el.innerHTML = ''; return; }
-    el.innerHTML = `<div style="display:flex;gap:12px;align-items:center">${avatar(c, 'bigav')}<div><h2>${esc(c.name)}</h2><div class="mut num small">${fmtPhone(c.phone)}</div></div><button class="btn sm" type="button" data-sideclose style="margin-left:auto" aria-label="Close details">×</button></div>
-      <form id="sideForm" style="display:grid;gap:12px" novalidate>
+    el.innerHTML = `<div style="display:flex;gap:12px;align-items:flex-start;padding-bottom:16px;border-bottom:1px solid var(--line)"><div><h2>${esc(c.name)}</h2><div class="mut num small" style="margin-top:2px">${fmtPhone(c.phone)}</div></div><button class="btn sm ghost" type="button" data-sideclose style="margin-left:auto" aria-label="Close details">Close</button></div>
+      <form id="sideForm" style="display:grid;gap:14px" novalidate>
       <label>Name<input name="name" value="${esc(c.name)}"></label>
       <label>Tags<input name="tags" value="${esc(c.tags.join(', '))}" placeholder="lead, vip"></label>
-      <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px"><label>Stage<select name="stage">${STAGES.map(s => `<option value="${s}" ${s === c.stage ? 'selected' : ''}>${STAGE_NAMES[s]}</option>`).join('')}</select></label><label>Deal value (₹)<input name="value" type="number" min="0" step="100" value="${c.value || 0}"></label></div>
-      <label style="display:flex;align-items:center;gap:10px"><span class="sw"><input type="checkbox" name="optIn" ${c.optIn ? 'checked' : ''}><span></span></span>Gets broadcasts</label>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px"><label>Stage<select name="stage">${STAGES.map(s => `<option value="${s}" ${s === c.stage ? 'selected' : ''}>${STAGE_NAMES[s]}</option>`).join('')}</select></label><label>Deal value (₹)<input name="value" type="number" min="0" step="100" value="${c.value || 0}"></label></div>
+      <label class="check"><span class="sw"><input type="checkbox" name="optIn" ${c.optIn ? 'checked' : ''}><span></span></span>Gets broadcasts</label>
       <label>Notes<textarea name="notes" placeholder="Anything the team should know">${esc(c.notes)}</textarea></label>
-      <button class="btn pri" type="submit">Save details</button></form>
+      <button class="btn pri" type="submit" style="justify-self:start">Save details</button></form>
       <div class="small mut">Customer since ${new Date(c.createdAt).toLocaleDateString([], { day: 'numeric', month: 'short', year: 'numeric' })}</div>`;
   },
 };
@@ -181,7 +177,7 @@ const Contacts = {
 $('#ctQ').addEventListener('input', () => Contacts.update()); $('#ctTag').addEventListener('change', () => Contacts.update());
 function contactDialog(c) {
   openDialog(c ? `Edit ${c.name}` : 'Add contact', `<label>Name<input name="name" value="${esc(c?.name || '')}"></label><label>WhatsApp number with country code<input name="phone" inputmode="tel" placeholder="+91 98765 43210" value="${c ? fmtPhone(c.phone) : ''}"></label><label>Tags<input name="tags" placeholder="lead, vip" value="${esc(c?.tags.join(', ') || '')}"></label>
-    <label style="display:flex;align-items:center;gap:10px"><span class="sw"><input type="checkbox" name="optIn" ${!c || c.optIn ? 'checked' : ''}><span></span></span>Agreed to get WhatsApp broadcasts</label>`, c ? 'Save' : 'Add contact',
+    <label class="check"><span class="sw"><input type="checkbox" name="optIn" ${!c || c.optIn ? 'checked' : ''}><span></span></span>Agreed to get WhatsApp broadcasts</label>`, c ? 'Save' : 'Add contact',
     async f => { await act('saveContact', { id: c?.id, name: f.get('name'), phone: f.get('phone'), tags: f.get('tags'), optIn: f.get('optIn') === 'on' }); toast(c ? 'Contact saved' : 'Contact added'); });
 }
 $('#addContact').addEventListener('click', () => contactDialog());
@@ -196,8 +192,8 @@ const Pipeline = {
     $('#pipeTotal').textContent = `${money(open)} in open deals`;
     $('#board').innerHTML = STAGES.map(st => { const cs = S.contacts.filter(c => c.stage === st).sort((a, b) => (b.value || 0) - (a.value || 0));
       return `<div class="col" data-stage="${st}"><h3>${STAGE_NAMES[st]}<span class="mut num">${cs.length}</span></h3><div class="sum num">${money(cs.reduce((s, c) => s + (c.value || 0), 0))}</div>
-      ${cs.map(c => `<div class="card" draggable="true" data-card="${c.id}"><b>${esc(c.name)}</b><span class="small mut">${c.value ? money(c.value) + ' · ' : ''}${c.tags.slice(0, 3).map(esc).join(', ')}</span>
-        <select aria-label="Move ${esc(c.name)}" data-move="${c.id}">${STAGES.map(s => `<option value="${s}" ${s === st ? 'selected' : ''}>${STAGE_NAMES[s]}</option>`).join('')}</select></div>`).join('') || '<div class="small mut" style="padding:4px">Drop a card here</div>'}</div>`; }).join('');
+      ${cs.map(c => `<div class="card" draggable="true" data-card="${c.id}"><b>${esc(c.name)}</b><span class="small mut num">${c.value ? money(c.value) : 'No value'}</span>
+        <select aria-label="Move ${esc(c.name)}" data-move="${c.id}">${STAGES.map(s => `<option value="${s}" ${s === st ? 'selected' : ''}>${STAGE_NAMES[s]}</option>`).join('')}</select></div>`).join('') || '<div class="small mut">Empty</div>'}</div>`; }).join('');
   },
 };
 const moveDeal = (id, stage) => { const c = contactById(S, id); if (c && c.stage !== stage) run(() => act('saveContact', { id, name: c.name, phone: c.phone, stage }), `${c.name} moved to ${STAGE_NAMES[stage]}`); };
@@ -229,7 +225,7 @@ const Broadcasts = {
   },
   update() {
     $('#bcList').innerHTML = [...S.broadcasts].reverse().map(b => { const st = broadcastStats(S, b), pc = n => st.total ? Math.round(n / st.total * 100) : 0;
-      return `<div class="bitem"><header><div><b>${esc(b.name)}</b><div class="small mut">${esc(b.template)} · ${b.tag ? 'tagged ' + esc(b.tag) : 'everyone'} · ${new Date(b.at).toLocaleString([], { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })}</div></div><span class="num">${st.total} recipients</span></header>
+      return `<div class="bitem"><header><div><b>${esc(b.name)}</b><div class="small mut" style="margin-top:2px">${esc(b.template)} · ${b.tag ? 'tagged ' + esc(b.tag) : 'everyone'} · ${new Date(b.at).toLocaleString([], { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })}</div></div><span class="num">${st.total} recipients</span></header>
       <div class="stats">${[['Sent', st.sent], ['Delivered', st.delivered], ['Read', st.read], ['Failed', st.failed]].map(([n, v]) => `<div class="stat"><b>${v}</b><span>${n} · ${pc(v)}%</span><div class="meter"><i style="width:${pc(v)}%;${n === 'Failed' ? 'background:var(--bad)' : ''}"></i></div></div>`).join('')}</div></div>`; }).join('')
       || '<div class="empty">No broadcasts yet.</div>';
   },
@@ -248,7 +244,7 @@ $('#bcForm').addEventListener('submit', e => {
 const Templates = {
   enter() {},
   update() {
-    $('#tplList').innerHTML = S.templates.map(t => `<div class="bitem"><header><div><b>${esc(t.name)}</b> <span class="tag">${t.category}</span> <span class="tag">${esc(t.language)}</span></div><div class="acts"><button class="btn sm" type="button" data-tedit="${t.id}">Edit</button><button class="btn sm danger" type="button" data-tdel="${t.id}">Delete</button></div></header><div class="preview">${esc(t.body)}</div></div>`).join('')
+    $('#tplList').innerHTML = S.templates.map(t => `<div class="bitem"><header><div><b>${esc(t.name)}</b> <span class="small mut" style="margin-left:6px">${t.category} · ${esc(t.language)}</span></div><div class="acts"><button class="btn sm" type="button" data-tedit="${t.id}">Edit</button><button class="btn sm danger" type="button" data-tdel="${t.id}">Delete</button></div></header><div class="preview">${esc(t.body)}</div></div>`).join('')
       || '<div class="empty">No templates yet.</div>';
   },
 };
@@ -267,10 +263,10 @@ const Automations = {
   update() {
     const trig = a => a.trigger.type === 'keyword' ? `Message ${a.trigger.match === 'exact' ? 'is exactly' : 'mentions'} ${a.trigger.keywords.map(k => `"${esc(k)}"`).join(' or ')}` : a.trigger.type === 'new_contact' ? 'First message from a new contact' : 'Any incoming message';
     const actn = x => x.type === 'reply' ? `Reply "${esc(x.text.length > 60 ? x.text.slice(0, 60) + '…' : x.text)}"` : x.type === 'tag' ? `Tag ${esc(x.tag)}` : `Move to ${STAGE_NAMES[x.stage]}`;
-    $('#autoList').innerHTML = S.automations.map(a => `<div class="auto"><header><div><h3>${esc(a.name)}</h3><div class="small mut">Ran ${a.runs || 0} times${a.cooldownMin ? ` · at most once every ${a.cooldownMin} min per person` : ''}</div></div><label class="sw" title="On or off"><input type="checkbox" data-atog="${a.id}" ${a.enabled ? 'checked' : ''} aria-label="${esc(a.name)} on"><span></span></label></header>
-      <div class="flow"><span>${trig(a)}</span>${a.actions.map(x => `<i>then</i><span>${actn(x)}</span>`).join('')}</div>
+    $('#autoList').innerHTML = S.automations.map(a => `<div class="auto"><header><div><h3>${esc(a.name)}</h3><div class="small mut" style="margin-top:2px">${a.runs === 1 ? 'Ran once' : `Ran ${a.runs || 0} times`}${a.cooldownMin ? ` · at most once every ${a.cooldownMin} min per person` : ''}</div></div><label class="sw" title="On or off"><input type="checkbox" data-atog="${a.id}" ${a.enabled ? 'checked' : ''} aria-label="${esc(a.name)} on"><span></span></label></header>
+      <div class="flow"><i>When</i><span>${trig(a)}</span>${a.actions.map(x => `<i>Then</i><span>${actn(x)}</span>`).join('')}</div>
       <div class="acts"><button class="btn sm" type="button" data-aedit="${a.id}">Edit</button><button class="btn sm danger" type="button" data-adel="${a.id}">Delete</button></div></div>`).join('')
-      + '<div class="small mut" style="margin-top:4px">Built in: anyone who replies STOP is unsubscribed from broadcasts, and START subscribes them again.</div>';
+      + '<div class="small mut" style="margin-top:16px">Built in: anyone who replies STOP is unsubscribed from broadcasts, and START subscribes them again.</div>';
   },
 };
 function autoDialog(a) {
@@ -332,6 +328,7 @@ document.addEventListener('change', e => { const d = e.target.dataset; if (d.ato
 // ---------- routing ----------
 const VIEWS = { inbox: Inbox, contacts: Contacts, pipeline: Pipeline, broadcasts: Broadcasts, templates: Templates, automations: Automations, settings: Settings };
 function route() {
+  if (!S) return; // boot() calls route() once data has loaded
   ui.view = VIEWS[location.hash.slice(1)] ? location.hash.slice(1) : 'inbox';
   document.querySelectorAll('.view').forEach(v => v.classList.toggle('on', v.id === 'v-' + ui.view));
   document.querySelectorAll('.rail a').forEach(a => a.getAttribute('href') === '#' + ui.view ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'));
@@ -339,9 +336,11 @@ function route() {
   VIEWS[ui.view].enter(); update();
 }
 function update() {
+  if (!S) return;
   VIEWS[ui.view].update();
   const unread = S.contacts.reduce((n, c) => n + (c.status === 'open' && c.unread ? 1 : 0), 0);
   const dot = $('#unreadDot'); dot.hidden = !unread; dot.textContent = unread;
+  $('#wsName').textContent = S.settings.businessName;
 }
 addEventListener('hashchange', route);
 setInterval(() => ui.view === 'inbox' && Inbox.thread(), 60e3); // keep the reply-window countdown fresh
